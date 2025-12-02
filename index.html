@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Kalkulator Akar Non-Linear (3 Titik + Newton-Raphson)</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+  body {
+    font-family: 'Segoe UI', sans-serif;
+    margin: 0;
+    padding: 40px 0;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    background-image: url("background.jpg");
+    background-size: cover;
+    background-position: center;
+    background-attachment: fixed;
+    color: white;
+  }
+
+  .container {
+    width: 960px;
+    background: rgba(0, 0, 0, 0.85);
+    padding: 25px 30px;
+    border-radius: 20px;
+    box-shadow: 0 6px 20px rgba(0,0,0,0.5);
+    backdrop-filter: blur(6px);
+  }
+
+  .logo {
+    display: block;
+    margin: 0 auto 15px auto;
+    width: 250px;
+    height: 100px;
+    object-fit: contain;
+    border-radius: 8px;
+    background: #fff;
+    box-shadow: 0 3px 8px rgba(0,0,0,0.5);
+    padding: 5px;
+  }
+
+  h1 {
+    text-align: center;
+    color: #fff;
+    font-weight: 700;
+  }
+
+  input {
+    width: 90px;
+    margin: 5px;
+    padding: 6px;
+    border-radius: 8px;
+    border: 1px solid #ccc;
+  }
+
+  button {
+    background: #1e90ff;
+    color: white;
+    padding: 10px 18px;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+    margin-top: 10px;
+    font-weight: bold;
+    box-shadow: 0 3px 6px rgba(0,0,0,0.3);
+  }
+
+  button:hover {
+    background: #0c6edc;
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 15px;
+    background: rgba(255, 255, 255, 0.1);
+    color: white;
+  }
+
+  th, td {
+    border: 1px solid #888;
+    padding: 8px;
+    text-align: center;
+    font-size: 14px;
+  }
+
+  th {
+    background: rgba(30, 144, 255, 0.9);
+    color: white;
+  }
+
+  .detail {
+    background: rgba(255, 255, 255, 0.15);
+    border-left: 5px solid #1e90ff;
+    padding: 10px 15px;
+    margin-top: 15px;
+    border-radius: 10px;
+    color: #fff;
+  }
+
+  canvas {
+    margin-top: 25px;
+    background: #fff;
+    border-radius: 10px;
+    padding: 10px;
+  }
+
+  .keterangan {
+    font-size: 14px;
+    margin-top: 5px;
+    font-style: italic;
+    color: #ddd;
+  }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <img src="logo.png" alt="Logo" class="logo">
+  <h1>Kalkulator Akar Fungsi Non-Linear</h1>
+
+  <h3>Masukkan 3 Titik Koordinat (x, y)</h3>
+  Titik 1: ( <input id="x1" type="number" step="any"> , <input id="y1" type="number" step="any"> )<br>
+  Titik 2: ( <input id="x2" type="number" step="any"> , <input id="y2" type="number" step="any"> )<br>
+  Titik 3: ( <input id="x3" type="number" step="any"> , <input id="y3" type="number" step="any"> )
+
+  <h3>Parameter Newton-Raphson</h3>
+  Tebakan awal (x₀): <input id="x0" type="number" step="any" value="1">
+  Toleransi: <input id="tol" type="number" step="any" value="0.0001">
+  Iterasi Maksimum: <input id="maxIter" type="number" value="10">
+
+  <h3>Pengaturan Grafik f(x)</h3>
+  X-min: <input id="xmin" type="number" step="any" value="-10">
+  X-max: <input id="xmax" type="number" step="any" value="10">
+  Step (Δx): <input id="xstep" type="number" step="any" value="0.1">
+
+  <br><button onclick="hitungAkar()">Hitung Akar & Tampilkan Grafik</button>
+
+  <div id="hasil"></div>
+  <canvas id="grafikFungsi" height="300"></canvas>
+  <div class="keterangan">📈 Grafik f(x) dan titik konvergen (|f(x)| minimum)</div>
+  <canvas id="grafikIterasi" height="250"></canvas>
+  <div class="keterangan">🔁 Grafik konvergensi f(xᵢ) berdasarkan iterasi Newton-Raphson</div>
+</div>
+
+<script>
+let chartFungsi, chartIterasi;
+
+function hitungAkar() {
+  const x1 = parseFloat(document.getElementById("x1").value);
+  const y1 = parseFloat(document.getElementById("y1").value);
+  const x2 = parseFloat(document.getElementById("x2").value);
+  const y2 = parseFloat(document.getElementById("y2").value);
+  const x3 = parseFloat(document.getElementById("x3").value);
+  const y3 = parseFloat(document.getElementById("y3").value);
+  const x0 = parseFloat(document.getElementById("x0").value);
+  const tol = parseFloat(document.getElementById("tol").value);
+  const maxIter = parseInt(document.getElementById("maxIter").value);
+  const xmin = parseFloat(document.getElementById("xmin").value);
+  const xmax = parseFloat(document.getElementById("xmax").value);
+  const xstep = parseFloat(document.getElementById("xstep").value);
+
+  if ([x1,y1,x2,y2,x3,y3].some(isNaN)) {
+    alert("⚠️ Harap isi semua titik koordinat dengan benar!");
+    return;
+  }
+
+  // ===== Hitung koefisien a, b, c =====
+  const a = ((y3 - y1)*(x2 - x1) - (y2 - y1)*(x3 - x1)) /
+            ((x3**2 - x1**2)*(x2 - x1) - (x2**2 - x1**2)*(x3 - x1));
+  const b = ((y2 - y1) - a*(x2**2 - x1**2)) / (x2 - x1);
+  const c = y1 - a*x1**2 - b*x1;
+  const f = (x) => a*x**2 + b*x + c;
+  const df = (x) => 2*a*x + b;
+  const D = b**2 - 4*a*c;
+
+  // ===== Newton-Raphson =====
+  let xi = x0, iterasi = [], error = 1, i = 0;
+  while (error > tol && i < maxIter) {
+    const fxi = f(xi);
+    const dfxi = df(xi);
+    const xi_next = xi - fxi / dfxi;
+    const absError = Math.abs(xi_next - xi);
+    error = Math.abs((xi_next - xi) / xi_next);
+    iterasi.push({i: i+1, xi, fxi, dfxi, xi_next, absError, error});
+    xi = xi_next;
+    i++;
+  }
+
+  // ===== Cari konvergen grafik =====
+  const xs = [], ys = [];
+  let konvergenX = xmin, konvergenY = f(xmin);
+  for (let x = xmin; x <= xmax; x += xstep) {
+    const y = f(x);
+    xs.push(x);
+    ys.push(y);
+    if (Math.abs(y) < Math.abs(konvergenY)) {
+      konvergenX = x;
+      konvergenY = y;
+    }
+  }
+
+  // ===== Cari konvergen iteratif =====
+  let minFx = iterasi[0]?.fxi ?? 0;
+  let konvergenIter = iterasi[0];
+  for (const r of iterasi) {
+    if (Math.abs(r.fxi) < Math.abs(minFx)) {
+      minFx = r.fxi;
+      konvergenIter = r;
+    }
+  }
+
+  // ===== Hasil =====
+  let hasilHTML = `
+    <h3>Persamaan Fungsi</h3>
+    <div class="detail">
+      f(x) = ${a}x² + ${b}x + ${c}<br>
+      Diskriminan (D) = ${D}<br>
+      ${D > 0 ? "→ Dua akar real berbeda" : D === 0 ? "→ Satu akar real kembar" : "→ Tidak ada akar real"}
+    </div>
+
+    <h3>Iterasi Newton-Raphson</h3>
+    <table>
+      <tr>
+        <th>Iterasi</th><th>xᵢ</th><th>f(xᵢ)</th><th>f'(xᵢ)</th>
+        <th>xᵢ₊₁</th><th>Error Absolut</th><th>Error Relatif</th>
+      </tr>`;
+  iterasi.forEach(r=>{
+    hasilHTML += `<tr>
+      <td>${r.i}</td>
+      <td>${r.xi}</td>
+      <td>${r.fxi}</td>
+      <td>${r.dfxi}</td>
+      <td>${r.xi_next}</td>
+      <td>${r.absError}</td>
+      <td>${r.error}</td>
+    </tr>`;
+  });
+  hasilHTML += `</table>
+
+  <div class="detail">
+    <b>✅ Nilai Konvergen Grafik:</b> x = <b>${konvergenX}</b>, f(x) = <b>${konvergenY}</b><br>
+    <b>🔁 Nilai Konvergen Iteratif:</b> Iterasi ${konvergenIter?.i}, f(xᵢ) = <b>${konvergenIter?.fxi}</b>
+  </div>`;
+
+  document.getElementById("hasil").innerHTML = hasilHTML;
+
+  // ===== Grafik f(x) =====
+  const ctx1 = document.getElementById('grafikFungsi').getContext('2d');
+  if (chartFungsi) chartFungsi.destroy();
+  chartFungsi = new Chart(ctx1, {
+    type: 'line',
+    data: {
+      labels: xs,
+      datasets: [
+        { label: 'f(x)', data: ys, borderColor: '#1e90ff', borderWidth: 2, fill: false },
+        { label: 'Sumbu X', data: xs.map(()=>0), borderColor: '#666', borderDash: [5,5], borderWidth: 1 },
+        { label: 'Konvergen Grafik', data: xs.map(x=>Math.abs(x-konvergenX)<xstep?konvergenY:null),
+          pointBackgroundColor:'red', borderColor:'red', pointRadius:7, showLine:false }
+      ]
+    },
+    options: {
+      plugins:{
+        title:{display:true,text:'Grafik f(x) dan Titik Konvergen'},
+        annotation: {
+          annotations: {
+            label1: {
+              type: 'label',
+              xValue: konvergenX,
+              yValue: konvergenY,
+              content: [`Konvergen Grafik`, `x=${konvergenX.toFixed(4)}, f(x)=${konvergenY.toFixed(4)}`],
+              backgroundColor: 'rgba(255,0,0,0.8)',
+              color: 'white'
+            }
+          }
+        }
+      }
+    }
+  });
+
+  // ===== Grafik konvergensi iteratif =====
+  const ctx2 = document.getElementById('grafikIterasi').getContext('2d');
+  if (chartIterasi) chartIterasi.destroy();
+  chartIterasi = new Chart(ctx2, {
+    type: 'line',
+    data: {
+      labels: iterasi.map(r=>r.i),
+      datasets: [
+        {
+          label: 'Konvergensi f(xᵢ)',
+          data: iterasi.map(r=>r.fxi),
+          borderColor: 'green',
+          borderWidth: 2,
+          fill: false,
+          tension: 0.3,
+          pointBackgroundColor: iterasi.map(r =>
+            r.i === konvergenIter.i ? 'red' : 'green'
+          ),
+          pointRadius: iterasi.map(r =>
+            r.i === konvergenIter.i ? 7 : 4
+          )
+        }
+      ]
+    },
+    options: {
+      plugins:{
+        title:{display:true,text:'Grafik Konvergensi f(xᵢ) per Iterasi'},
+        legend:{display:true}
+      },
+      scales:{
+        x:{title:{display:true,text:'Iterasi ke-n'}},
+        y:{title:{display:true,text:'f(xᵢ)'}}
+      }
+    }
+  });
+}
+</script>
+</body>
+</html>
